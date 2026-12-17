@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lantern Market at Dusk — Spot the Difference</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:radial-gradient(1200px 700px at 50% -10%,#4b2a6e,#1b1030 60%,#120a22);color:#ffeedd;min-height:100vh}
+header{text-align:center;padding:14px 10px 4px}h1{margin:0;font-size:34px;letter-spacing:.5px;text-shadow:0 2px 18px #ff9a3c88}
+h1 .glow{color:#ffcf7d}.sub{opacity:.85;font-style:italic;margin:4px 0 8px;font-size:15px}
+#hud{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:6px}
+.chip{background:#2c1a4acc;border:1px solid #ffcf7d66;border-radius:999px;padding:6px 14px;font-size:15px}
+.chip b{color:#ffcf7d}
+button{background:linear-gradient(#ffb84d,#ff8a3c);border:0;border-radius:999px;padding:7px 16px;font-family:inherit;font-size:15px;font-weight:bold;color:#3a1c00;cursor:pointer;box-shadow:0 3px 10px #0008}
+button:hover{filter:brightness(1.1)}button.ghost{background:#2c1a4a;color:#ffeedd;border:1px solid #ffcf7d66;box-shadow:none}
+button.on{background:linear-gradient(#ffe29a,#ffb84d)}
+#board{display:flex;gap:14px;justify-content:center;padding:10px 14px;max-width:1280px;margin:auto}
+.panel{position:relative;flex:1;border-radius:14px;overflow:hidden;border:3px solid #ffcf7d55;box-shadow:0 12px 34px #000a;cursor:crosshair;background:#222}
+.panel svg{display:block;width:100%;height:auto}
+.tag{position:absolute;top:8px;left:10px;background:#120a22cc;padding:3px 10px;border-radius:999px;font-size:13px;letter-spacing:2px}
+.mark{position:absolute;width:62px;height:62px;margin:-31px 0 0 -31px;border:5px solid #4dff7d;border-radius:50%;pointer-events:none;box-shadow:0 0 0 3px #063d18,0 0 20px #4dff7d,inset 0 0 14px #4dff7d88;z-index:5}
+.mark:after{content:"✓";position:absolute;right:-12px;top:-16px;background:#1fa84f;color:#fff;width:24px;height:24px;border-radius:50%;text-align:center;line-height:24px;font-size:15px}
+@keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+.hintring{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border:4px dashed #ffe29a;border-radius:50%;pointer-events:none;animation:pulse .6s ease infinite alternate}
+@keyframes pulse{from{transform:scale(.8);opacity:.5}to{transform:scale(1.1);opacity:1}}
+.shake{animation:shk .4s}@keyframes shk{25%{transform:translateX(-7px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
+#dots{text-align:center;font-size:20px;letter-spacing:6px;color:#ffcf7d}
+footer{text-align:center;opacity:.8;padding:8px 10px 18px;font-size:14px}
+#overlay{position:fixed;inset:0;background:#120a22bb;display:none;align-items:center;justify-content:center;z-index:9}
+.card{background:linear-gradient(#3a2160,#241240);border:2px solid #ffcf7d;border-radius:20px;padding:30px 44px;text-align:center;box-shadow:0 20px 60px #000}
+.card h2{margin:0 0 6px;font-size:32px}.stars{font-size:44px;color:#ffcf3d;letter-spacing:8px;text-shadow:0 0 16px #ff9a3c}
+@media(max-width:760px){#board{flex-direction:column}h1{font-size:25px}}
+</style></head><body>
+<header><h1>🏮 <span class="glow">Lantern Market at Dusk</span></h1>
+<div class="sub">Spot the difference — two near-identical scenes, seven secrets hiding in each.</div></header>
+<div id="hud">
+<span class="chip">Level <b id="lvName">1 · Market</b></span>
+<span class="chip">🔍 Found <b id="found">0 of 7</b></span>
+<span class="chip">⏱ <b id="time">0:00</b></span>
+<span class="chip">⭐ Score <b id="score">0</b></span>
+<span class="chip">🔥 Combo <b id="combo">×1</b></span>
+<button id="hintBtn">💡 Hint (−50)</button>
+<button id="restartBtn" class="ghost">↻ Restart</button>
+<button id="muteBtn" class="ghost">🔊 Sound</button>
+<span id="levels"></span>
+</div>
+<div id="dots"></div>
+<div id="board">
+<div class="panel" id="p0"><div class="tag">ORIGINAL</div><div class="scene"></div></div>
+<div class="panel" id="p1"><div class="tag">SPOT IT</div><div class="scene"></div></div>
+</div>
+<footer>Click a difference on <b>either</b> picture · Wrong clicks cost +5s · Keys: <b>H</b> hint · <b>R</b> restart · <b>1/2/3</b> level</footer>
+<div id="overlay"><div class="card"><h2 id="ovTitle">Level Complete!</h2><div class="stars" id="ovStars">★★★</div>
+<p id="ovText"></p><button id="nextBtn">Next Level →</button> <button id="againBtn" class="ghost">Play Again</button></div></div>
+<script>
+"use strict";
+const W=800,H=560;
+// deterministic rng so both panels share identical scenery
+function rng(seed){let s=seed;return()=>{s=(s*1103515245+12345)%2147483648;return s/2147483648}}
+const LEVELS=[
+{name:"1 · Lantern Market",sky:["#2b1650","#7a2e6d","#ff8a4d"],water:"#2a2a63",roof:"#241336",wall:"#4a2c52",snow:false,dawn:false,
+ diffs:[["moon",682,82],["cat",176,196],["lantern",402,252],["window",98,322],["flag",566,208],["sail",626,452],["bird",306,92]]},
+{name:"2 · Harbor Dawn",sky:["#173a5e","#3f7d9b","#ffc98a"],water:"#1d4e63",roof:"#16303f",wall:"#37586b",snow:false,dawn:true,
+ diffs:[["lighthouse",716,210],["cat",612,196],["lantern",238,252],["window",502,322],["flag",150,208],["sail",330,452],["star",470,70]]},
+{name:"3 · Winter Village",sky:["#101c3f","#2c4470","#7d9bbd"],water:"#24365c",roof:"#e8eef7",wall:"#3d4a6b",snow:true,dawn:false,
+ diffs:[["moon",120,82],["snowman",664,392],["lantern",402,252],["window",698,322],["flag",250,208],["sail",150,452],["cat",452,196]]}
+];
+function scene(L,side){
+ const d={}; if(side===1) L.diffs.forEach(x=>d[x[0]]=true);
+ const r=rng(42); let s="";
+ s+=`<defs><linearGradient id="sky${side}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${L.sky[0]}"/><stop offset=".62" stop-color="${L.sky[1]}"/><stop offset="1" stop-color="${L.sky[2]}"/></linearGradient>
+ <radialGradient id="glow${side}"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".95"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient></defs>`;
+ s+=`<rect width="${W}" height="${H}" fill="url(#sky${side})"/>`;
+ for(let i=0;i<70;i++){const x=r()*W,y=r()*210,rad=r()*1.8+.6; if(d.star&&Math.abs(x-470)<26&&Math.abs(y-70)<26)continue;
+   s+=`<circle cx="${x}" cy="${y}" r="${rad}" fill="#fff" opacity="${.35+r()*.6}"/>`;}
+ if(L.diffs.some(x=>x[0]==="star")&&side===0)s+=`<path d="M470 52 l5 13 14 1 -11 9 4 14 -12-8 -12 8 4-14 -11-9 14-1z" fill="#fff3b0"/>`;
+ // moon
+ const mx=L.snow?120:682;
+ s+=`<circle cx="${mx}" cy="82" r="52" fill="url(#glow${side})"/><circle cx="${mx}" cy="82" r="30" fill="#ffedb8"/>`;
+ if(d.moon)s+=`<circle cx="${mx+16}" cy="72" r="26" fill="${L.sky[0]}"/>`;
+ else s+=`<circle cx="${mx-10}" cy="74" r="5" fill="#e8d29a"/><circle cx="${mx+9}" cy="92" r="4" fill="#e8d29a"/>`;
+ // birds
+ const birds=[[280,86],[306,92],[334,80]];
+ birds.forEach((b,i)=>{if(d.bird&&i===1)return;s+=`<path d="M${b[0]-11} ${b[1]} q11-10 22 0 q11-10 22 0" stroke="#1b1030" stroke-width="3.4" fill="none" stroke-linecap="round"/>`});
+ // distant roofs silhouette
+ s+=`<path d="M0 250 L70 205 L140 250 L215 198 L300 250 L380 210 L460 250 L545 200 L625 250 L705 208 L800 250 L800 300 L0 300Z" fill="${L.roof}" opacity=".55"/>`;
+ // houses row
+ const houses=[[40,300,120],[180,285,130],[330,300,120],[470,285,130],[620,300,140]];
+ houses.forEach((h,hi)=>{
+  s+=`<rect x="${h[0]}" y="${h[1]}" width="${h[2]}" height="118" fill="${L.wall}"/>`;
+  s+=`<path d="M${h[0]-12} ${h[1]} L${h[0]+h[2]/2} ${h[1]-58} L${h[0]+h[2]+12} ${h[1]}Z" fill="${L.snow?"#dfe9f5":L.roof}"/>`;
+  for(let wy=0;wy<2;wy++)for(let wx=0;wx<3;wx++){
+    const x=h[0]+16+wx*38,y=h[1]+18+wy*46;
+    let lit=(hi+wx+wy)%3!==0;
+    if(d.window&&Math.abs(x+11-(L.diffs.find(q=>q[0]==="window")||[0,0])[1])<24&&Math.abs(y+14-(L.diffs.find(q=>q[0]==="window")||[0,0,0])[2])<26)lit=false;
+    s+=`<rect x="${x}" y="${y}" width="22" height="28" rx="3" fill="${lit?"#ffd76e":"#1c1430"}" stroke="#120a22" stroke-width="2"/>`;
+    if(lit)s+=`<circle cx="${x+11}" cy="${y+14}" r="24" fill="url(#glow${side})" opacity=".5"/>`;
+  }});
+ // lighthouse (level2)
+ if(L.dawn){s+=`<path d="M700 300 L712 180 L732 180 L744 300Z" fill="#e8e2d4"/><path d="M706 248 L738 248 L741 272 L703 272Z" fill="#c93b3b"/><path d="M710 202 L734 202 L736 224 L708 224Z" fill="#c93b3b"/>`;
+  s+=`<rect x="708" y="158" width="28" height="24" fill="${d.lighthouse?"#223":"#ffe98a"}"/><path d="M704 158 L722 140 L740 158Z" fill="#223"/>`;
+  if(!d.lighthouse)s+=`<path d="M736 170 L800 140 L800 205Z" fill="#ffe98a" opacity=".28"/>`;}
+ // cat on a roof
+ const catX=(L.diffs.find(q=>q[0]==="cat")||[0,176])[1];
+ if(!d.cat)s+=`<g fill="#14101f"><ellipse cx="${catX}" cy="200" rx="17" ry="11"/><circle cx="${catX+15}" cy="190" r="9"/><path d="M${catX+9} 184 l2-9 6 7M${catX+18} 183 l5-8 4 9Z"/><path d="M${catX-16} 198 q-16-4-13-20" stroke="#14101f" stroke-width="5" fill="none" stroke-linecap="round"/></g><circle cx="${catX+18}" cy="189" r="1.8" fill="#ffd76e"/>`;
+ // ground / quay
+ s+=`<rect y="412" width="${W}" height="34" fill="${L.snow?"#dbe6f4":"#2c1a3e"}"/>`;
+ // market stalls with striped awnings
+ const stalls=[[60,"#e84a6f"],[215,"#2fb3a3"],[370,"#f5a623"],[525,"#7c5cd6"],[665,"#e84a6f"]];
+ stalls.forEach(st=>{
+  s+=`<rect x="${st[0]}" y="368" width="105" height="46" fill="#3a2340"/><rect x="${st[0]+6}" y="382" width="93" height="10" fill="#ffd76e" opacity=".8"/>`;
+  for(let i=0;i<6;i++)s+=`<path d="M${st[0]-6+i*20} 368 L${st[0]+4+i*20} 338 L${st[0]+14+i*20} 368Z" fill="${i%2?"#fff3e0":st[1]}"/>`;
+  for(let i=0;i<5;i++)s+=`<circle cx="${st[0]+16+i*19}" cy="400" r="7" fill="${["#ff8a4d","#ffd76e","#7dff9a","#ff6b9d","#6bcbff"][i]}"/>`;
+ });
+ // lantern strings
+ for(let row=0;row<2;row++){
+  const y0=222+row*44; s+=`<path d="M0 ${y0} Q 400 ${y0+58} 800 ${y0-8}" stroke="#120a22" stroke-width="2.4" fill="none"/>`;
+  for(let i=0;i<11;i++){const t=i/10,x=24+t*752,y=y0+Math.sin(t*Math.PI)*(row?24:28)-4;
+   let col=["#ff5a5a","#ffb84d","#ff6b9d","#ffd76e","#6bcbff"][i%5];
+   if(d.lantern&&row===0&&i===5)col="#2fe6c8";
+   s+=`<line x1="${x}" y1="${y-12}" x2="${x}" y2="${y}" stroke="#120a22" stroke-width="2"/><circle cx="${x}" cy="${y+8}" r="21" fill="url(#glow${side})"/><ellipse cx="${x}" cy="${y+8}" rx="11" ry="14" fill="${col}"/><path d="M${x-11} ${y+8} h22M${x} ${y-6} v28" stroke="#00000033" fill="none"/>`;}
+ }
+ // bunting flags
+ const flagX=(L.diffs.find(q=>q[0]==="flag")||[0,566])[1];
+ s+=`<path d="M90 196 Q 400 246 720 190" stroke="#120a22" stroke-width="2" fill="none"/>`;
+ for(let i=0;i<13;i++){const t=i/12,x=100+t*610,y=198+Math.sin(t*Math.PI)*30-t*6;
+  if(d.flag&&Math.abs(x-flagX)<30)continue;
+  s+=`<path d="M${x-10} ${y} L${x+10} ${y} L${x} ${y+22}Z" fill="${["#ff5a5a","#ffd76e","#2fb3a3","#ff6b9d"][i%4]}"/>`;}
+ // tree + cart + people
+ s+=`<rect x="26" y="352" width="10" height="62" fill="#241336"/><circle cx="31" cy="330" r="36" fill="${L.snow?"#cfe0f2":"#1e4d3a"}"/><circle cx="58" cy="348" r="24" fill="${L.snow?"#dbe9f7":"#276348"}"/>`;
+ s+=`<g><rect x="452" y="396" width="52" height="20" rx="4" fill="#6b4423"/><circle cx="464" cy="420" r="9" fill="#241336"/><circle cx="494" cy="420" r="9" fill="#241336"/><circle cx="466" cy="392" r="9" fill="#ff8a4d"/><circle cx="484" cy="390" r="10" fill="#ffd76e"/><circle cx="498" cy="394" r="8" fill="#7dff9a"/></g>`;
+ [[150,"#ff6b9d"],[330,"#6bcbff"],[600,"#ffd76e"]].forEach(p=>{
+  s+=`<circle cx="${p[0]}" cy="388" r="8" fill="#f2c49b"/><path d="M${p[0]-8} 414 v-16 a8 8 0 0 1 16 0 v16Z" fill="${p[1]}"/>`});
+ if(L.snow&&!d.snowman)s+=`<g><circle cx="664" cy="408" r="17" fill="#fff"/><circle cx="664" cy="380" r="12" fill="#fff"/><circle cx="660" cy="378" r="2" fill="#223"/><circle cx="668" cy="378" r="2" fill="#223"/><path d="M664 382 l14 3 -14 3Z" fill="#ff8a2a"/><rect x="652" y="362" width="24" height="6" fill="#223"/><rect x="656" y="348" width="16" height="15" fill="#223"/></g>`;
+ // bridge + river
+ s+=`<rect y="446" width="${W}" height="114" fill="${L.water}"/>`;
+ s+=`<path d="M250 452 Q 400 402 550 452 L550 466 Q 400 420 250 466Z" fill="${L.snow?"#aebfd8":"#3a2350"}"/>`;
+ for(let i=0;i<9;i++)s+=`<rect x="${278+i*30}" y="${438-Math.sin(i/8*Math.PI)*22}" width="5" height="16" fill="#ffd76e" opacity=".85"/>`;
+ const r2=rng(7);
+ for(let i=0;i<46;i++){const x=r2()*W,y=458+r2()*92;s+=`<path d="M${x} ${y} q14-5 28 0" stroke="${i%3?"#ffffff55":"#ffb84d88"}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;}
+ // boat
+ const boatX=(L.diffs.find(q=>q[0]==="sail")||[0,626])[1];
+ s+=`<g><path d="M${boatX-46} 492 L${boatX+46} 492 L${boatX+30} 514 L${boatX-30} 514Z" fill="#5a3421"/><rect x="${boatX-2}" y="428" width="4" height="66" fill="#241336"/>
+ <path d="M${boatX+5} 432 L${boatX+5} 488 L${boatX+42} 488Z" fill="${d.sail?"#c05cff":"#ff8a3c"}"/>
+ <path d="M${boatX-5} 440 L${boatX-5} 488 L${boatX-34} 488Z" fill="#fff3e0"/>
+ <circle cx="${boatX}" cy="500" r="4" fill="#ffd76e"/></g>`;
+ s+=`<ellipse cx="${boatX}" cy="524" rx="52" ry="6" fill="#ffb84d" opacity=".35"/>`;
+ if(L.snow){const r3=rng(99);for(let i=0;i<90;i++)s+=`<circle cx="${r3()*W}" cy="${r3()*H}" r="${1+r3()*2.2}" fill="#fff" opacity=".85"/>`;}
+ return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="scene">${s}</svg>`;
+}
+// ---- game state ----
+let level=0,found=new Set(),score=0,combo=1,secs=0,timer=null,muted=false,hints=0,wrong=0;
+const $=id=>document.getElementById(id);
+let AC=null;
+function beep(f,d=.14,type="sine",g=.12){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+ const o=AC.createOscillator(),v=AC.createGain();o.type=type;o.frequency.value=f;v.gain.setValueAtTime(g,AC.currentTime);
+ v.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
+function fmt(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function hud(){$("lvName").textContent=LEVELS[level].name;$("found").textContent=found.size+" of 7";
+ $("time").textContent=fmt(secs);$("score").textContent=score;$("combo").textContent="×"+combo;
+ $("dots").textContent=LEVELS[level].diffs.map((_,i)=>found.has(i)?"●":"○").join("");
+ document.querySelectorAll("#levels button").forEach((b,i)=>b.classList.toggle("on",i===level));}
+function placeMark(panel,x,y,cls){const el=document.createElement("div");el.className=cls;
+ el.style.left=(x/W*100)+"%";el.style.top=(y/H*100)+"%";panel.appendChild(el);return el;}
+function markFound(i){const d=LEVELS[level].diffs[i];
+ [0,1].forEach(p=>placeMark($("p"+p),d[1],d[2],"mark"));}
+function start(lv){level=lv;found=new Set();combo=1;secs=0;hints=0;wrong=0;
+ [0,1].forEach(p=>{const pan=$("p"+p);pan.querySelector(".scene").innerHTML=scene(LEVELS[lv],p);
+  pan.querySelectorAll(".mark,.hintring").forEach(e=>e.remove());});
+ $("overlay").style.display="none";clearInterval(timer);
+ timer=setInterval(()=>{secs++;$("time").textContent=fmt(secs)},1000);hud();}
+function complete(){clearInterval(timer);
+ const stars=wrong+hints<=1?3:(wrong+hints<=4?2:1);
+ $("ovStars").textContent="★★★".slice(0,stars)+"☆☆☆".slice(0,3-stars);
+ $("ovTitle").textContent=level===2?"🎉 Festival Saved!":"Level Complete!";
+ $("ovText").textContent=`All 7 differences found in ${fmt(secs)} · Score ${score} · ${wrong} wrong clicks · ${hints} hints`;
+ $("nextBtn").textContent=level===2?"Play Again ↻":"Next Level →";
+ $("overlay").style.display="flex";[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.25),i*130));}
+function clickPanel(p,ev){const rect=$("p"+p).getBoundingClientRect();
+ const x=(ev.clientX-rect.left)/rect.width*W,y=(ev.clientY-rect.top)/rect.height*H;
+ let hit=-1,best=1e9;
+ LEVELS[level].diffs.forEach((d,i)=>{if(found.has(i))return;
+  const dist=Math.hypot(x-d[1],y-d[2]);if(dist<52&&dist<best){best=dist;hit=i;}});
+ if(hit>=0){found.add(hit);score+=100*combo;combo=Math.min(5,combo+1);markFound(hit);beep(880,.16);setTimeout(()=>beep(1318,.2),90);
+  hud();if(found.size===7)setTimeout(complete,650);}
+ else{wrong++;combo=1;secs+=5;score=Math.max(0,score-25);beep(160,.22,"square",.07);
+  const pan=$("p"+p);pan.classList.remove("shake");void pan.offsetWidth;pan.classList.add("shake");hud();}}
+[0,1].forEach(p=>$("p"+p).addEventListener("click",e=>clickPanel(p,e)));
+function hint(){const left=LEVELS[level].diffs.map((d,i)=>i).filter(i=>!found.has(i));
+ if(!left.length)return;hints++;score=Math.max(0,score-50);combo=1;
+ const d=LEVELS[level].diffs[left[0]];
+ [0,1].forEach(p=>{const el=placeMark($("p"+p),d[1],d[2],"hintring");setTimeout(()=>el.remove(),1600);});
+ beep(1174,.18,"triangle");hud();}
+$("hintBtn").onclick=hint;
+$("restartBtn").onclick=()=>start(level);
+$("muteBtn").onclick=()=>{muted=!muted;$("muteBtn").textContent=muted?"🔇 Muted":"🔊 Sound";};
+$("nextBtn").onclick=()=>start(level===2?0:level+1);
+$("againBtn").onclick=()=>start(level);
+LEVELS.forEach((L,i)=>{const b=document.createElement("button");b.className="ghost";b.textContent="Lv "+(i+1);
+ b.onclick=()=>start(i);$("levels").appendChild(b);$("levels").appendChild(document.createTextNode(" "));});
+document.addEventListener("keydown",e=>{const k=e.key.toLowerCase();
+ if(k==="h")hint();else if(k==="r")start(level);
+ else if(["1","2","3"].includes(k))start(+k-1);});
+// demo states for screenshots (real game code, pre-found markers)
+const demo=new URLSearchParams(location.search).get("demo");
+start(demo==="2"?1:demo==="3"?2:0);
+if(demo){const n=demo==="complete"?7:demo==="3"?4:demo==="2"?2:3;
+ for(let i=0;i<n;i++){found.add(i);markFound(i);}
+ score=n*150;secs=demo==="complete"?96:42;combo=3;clearInterval(timer);hud();
+ if(demo==="complete")complete();}
+</script></body></html>
